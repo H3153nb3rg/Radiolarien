@@ -1,6 +1,6 @@
 # Radiolarien
 
-Prozedurale Radiolarien (Strahlentierchen) für Blender: Gitterschale mit variablen Löchern und Stacheln, SEM-Look, verstellbares Licht mit Schattenwurf. Export einzelner Tierchen in Druckauflösung und automatische Tafeln im Stil von Haeckels *Kunstformen der Natur*.
+Prozedurale Radiolarien (Strahlentierchen), Discoidea, Nassellaria, Acantharia für Blender: Gitterschale mit variablen Löchern und Stacheln, SEM-Look, verstellbares Licht mit Schattenwurf. Export einzelner Tierchen in Druckauflösung und automatische Tafeln im Stil von Haeckels *Kunstformen der Natur*.
 
 ![Vier Presets](docs/beispiel-presets.png)
 
