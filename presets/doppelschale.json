@@ -1,0 +1,9 @@
+{
+  "_info": "Zwei Gitterschalen, verbunden durch 12 regelmaessig angeordnete radiale Stacheln",
+  "shape": {
+    "cells": 90, "hole_min": 0.6, "hole_max": 0.85,
+    "inner_shell": true, "inner_radius": 0.55, "inner_cells": 40,
+    "spike_count": 12, "spike_symmetry": "icosahedral",
+    "spike_length_min": 0.6, "spike_length_max": 0.9, "spike_base": 0.06, "spike_blades": 3
+  }
+}

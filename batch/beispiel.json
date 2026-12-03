@@ -1,0 +1,21 @@
+{
+  "_info": "12 verschiedene Tierchen mit transparentem Hintergrund, passend fuer eine Tafel",
+  "preset": "../presets/standard.json",
+  "seeds": {"from": 1, "count": 12},
+  "base": {
+    "light": {"background": "transparent"}
+  },
+  "vary": {
+    "shape.cells":            {"range": [60, 260]},
+    "shape.irregularity":     {"range": [0.2, 0.8]},
+    "shape.hole_min":         {"range": [0.4, 0.65]},
+    "shape.hole_max":         {"range": [0.7, 0.9]},
+    "shape.elongation":       {"range": [0.9, 1.25]},
+    "shape.inner_shell":      {"choice": [false, false, true]},
+    "shape.spike_count":      {"range": [0, 36]},
+    "shape.spike_length_max": {"range": [0.4, 1.3]},
+    "shape.spike_blades":     {"choice": [0, 3, 3, 4]},
+    "shape.spike_symmetry":   {"choice": ["random", "random", "icosahedral"]},
+    "shape.spinule_prob":     {"choice": [0, 0, 0.5]}
+  }
+}
