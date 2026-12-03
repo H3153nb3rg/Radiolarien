@@ -39,8 +39,12 @@ class Shape:
     spike_length_max: float = 1.2     # x Radius
     spike_base: float = 0.05          # Stachelradius an der Basis (x Radius)
     spike_blades: int = 3             # 0 = rund, 3 = dreikantig, 4 = vierkantig ...
-    spike_twist: float = 4.0          # Verdrehung entlang des Stachels in Grad (hoechstens)
-    spike_bend: float = 10.0          # seitliche Biegung der Stacheln in Grad (hoechstens)
+    spike_twist: float = 120.0        # Drall der Grate ueber die Stachellaenge in Grad (hoechstens)
+    spike_bend: float = 20.0          # seitliche Biegung der Stacheln in Grad (hoechstens)
+    spike_wave: float = 0.03          # leichte S-Kruemmung (Anteil der Laenge)
+    spike_flare: float = 1.6          # Verbreiterung der Basis (1.6 = Basis 2,6-mal so breit)
+    spike_flare_length: float = 0.22  # wie weit die Verbreiterung auslaeuft (Anteil der Stachellaenge)
+    spike_base_irregularity: float = 0.35  # lappige, unregelmaessige Basis
     spike_tilt: float = 5.0           # Abweichung von der radialen Richtung in Grad
     spike_tip: float = 0.3            # Radius der abgerundeten Spitze (Anteil des Basisradius, 0 = nadelspitz)
     spike_wobble: float = 0.08        # ungleichmaessige Dicke entlang des Stachels

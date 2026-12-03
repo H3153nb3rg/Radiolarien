@@ -53,8 +53,9 @@ Alle Werte stehen mit Kommentar in [`radiolarien/config.py`](radiolarien/config.
 | `shape` | `hole_jitter` | unregelmäßige Lochränder |
 | `shape` | `inner_shell`, `inner_radius`, `inner_cells` | zweite, innere Gitterschale |
 | `shape` | `spike_count`, `spike_length_min/max`, `spike_base` | Anzahl, Länge und Dicke der Stacheln |
-| `shape` | `spike_blades`, `spike_twist` | 0 = rund, 3 = dreikantig; Verdrehung in Grad |
-| `shape` | `spike_bend`, `spike_tilt` | leichte Biegung und Schräglage der Stacheln in Grad |
+| `shape` | `spike_blades`, `spike_twist` | 0 = rund, 3 = dreikantig; Drall der Grate in Grad |
+| `shape` | `spike_bend`, `spike_wave`, `spike_tilt` | Biegung, leichte S-Krümmung und Schräglage der Stacheln |
+| `shape` | `spike_flare`, `spike_flare_length`, `spike_base_irregularity` | breite, lappige Stachelbasis und wie weit sie ausläuft |
 | `shape` | `spike_tip`, `spike_wobble` | abgerundete Spitze (0 = nadelspitz), ungleichmäßige Dicke |
 | `shape` | `spike_symmetry` | `random` oder `icosahedral` (12 regelmäßige Achsen) |
 | `shape` | `spinule_prob`, `spinule_length` | kleine Dornen auf den Gitterknoten |

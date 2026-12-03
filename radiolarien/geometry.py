@@ -169,12 +169,19 @@ def lattice_shell(points_n: int, radius: float, s: Shape, rng: np.random.Generat
 
 def spike_mesh(start: np.ndarray, direction: np.ndarray, length: float, base_r: float,
                blades: int, twist_deg: float, rng: np.random.Generator, bend_deg: float = 0.0,
-               tip: float = 0.2, wobble: float = 0.0, rings: int = 12):
+               tip: float = 0.2, wobble: float = 0.0, rings: int = 18, root: float = 0.0,
+               flare: float = 0.0, flare_length: float = 0.2, base_irregularity: float = 0.0,
+               wave: float = 0.0):
     """Ein Stachel von ``start`` entlang ``direction``, natuerlich unregelmaessig.
 
-    blades = 0 -> runder Querschnitt; sonst mit so vielen flachen Kanten.
-    bend_deg biegt den Stachel leicht zur Seite, tip ist der Radius der
-    abgerundeten Spitze (Anteil des Basisradius), wobble macht die Dicke ungleichmaessig.
+    blades       0 = runder Querschnitt, sonst Anzahl der (verdrillten) Grate
+    twist_deg    Drall der Grate ueber die ganze Laenge
+    bend_deg     seitliche Biegung, wave = zusaetzliche leichte S-Kruemmung (Anteil der Laenge)
+    tip          Radius der abgerundeten Spitze (Anteil des Basisradius)
+    wobble       ungleichmaessige Dicke entlang des Stachels
+    root         Anteil der Laenge, der in der Schale steckt (dort beginnt die Verbreiterung)
+    flare        Verbreiterung an der Basis (1.5 = Basis 2,5-mal so breit), ueber flare_length auslaufend
+    base_irregularity  ungleichmaessige, lappige Basis
     """
     d = direction / np.linalg.norm(direction)
     helper = np.array([0.0, 0.0, 1.0]) if abs(d[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
@@ -183,25 +190,34 @@ def spike_mesh(start: np.ndarray, direction: np.ndarray, length: float, base_r: 
     w = np.cross(d, u)
     a0 = rng.uniform(0, 2 * math.pi)
     side = u * math.cos(a0) + w * math.sin(a0)       # Richtung der Biegung
-    bend = math.radians(bend_deg) * float(rng.uniform(0.3, 1.0))
+    side2 = np.cross(d, side)                         # Richtung der S-Kruemmung
+    bend = math.radians(bend_deg) * float(rng.uniform(0.4, 1.0)) * (1 if rng.random() < 0.5 else -1)
+    wave_amp = wave * float(rng.uniform(0.3, 1.0)) * (1 if rng.random() < 0.5 else -1)
+    wave_freq = float(rng.uniform(1.0, 2.0))
 
     if blades and blades >= 2:
-        n = blades * 2
-        prof = [(1.0 if j % 2 == 0 else 0.62) for j in range(n)]
+        n = max(blades * 6, 12)
+        # Grate mit Rinnen dazwischen, weich verlaufend
+        prof = [0.55 + 0.45 * abs(math.cos(blades * math.pi * j / n)) ** 1.5 for j in range(n)]
     else:
         n = 12
         prof = [1.0] * n
-    # leichte Unregelmaessigkeit im Querschnitt und entlang der Laenge
-    prof = [p * (1.0 + rng.uniform(-0.08, 0.08)) for p in prof]
+    prof = [p * (1.0 + rng.uniform(-0.06, 0.06)) for p in prof]
     bumps = rng.uniform(-1.0, 1.0, size=4) * wobble
+    # lappige Basis: geglaettetes Zufallsprofil rund um den Stachel
+    lobes = rng.uniform(-1.0, 1.0, size=n)
+    for _ in range(2):
+        lobes = (np.roll(lobes, 1) + lobes + np.roll(lobes, -1)) / 3.0
+    lobes = lobes / (np.abs(lobes).max() + 1e-9) * base_irregularity
 
     tip_r = base_r * tip
 
     def centre(t):
-        return start + d * length * t + side * length * bend * 0.5 * t * t
+        c = start + d * length * t + side * length * bend * 0.5 * t * t
+        return c + side2 * length * wave_amp * math.sin(math.pi * wave_freq * t) * t
 
-    def tangent(t):
-        v = d + side * bend * t
+    def tangent(t, eps=1e-3):
+        v = centre(min(t, 1.0)) - centre(max(t - eps, 0.0))
         return v / np.linalg.norm(v)
 
     verts, faces = [], []
@@ -209,13 +225,14 @@ def spike_mesh(start: np.ndarray, direction: np.ndarray, length: float, base_r: 
     for r in range(rings):
         t = r / (rings - 1)
         taper = (1.0 - t) ** 1.25
-        flare = 1.0 + 0.3 * max(0.0, 0.12 - t) / 0.12   # verdickte Basis
+        x = max(t - root, 0.0) / max(flare_length, 1e-3)
+        fl = math.exp(-3.0 * x * x)                  # 1 an der Schale, auslaufend nach aussen
         lumpy = 1.0 + sum(b * math.sin((k + 1) * math.pi * t * 1.7 + k) for k, b in enumerate(bumps))
-        rad = (tip_r + (base_r - tip_r) * taper) * flare * lumpy
+        rad = (tip_r + (base_r - tip_r) * taper) * (1.0 + flare * fl) * lumpy
         c = centre(t)
         for j in range(n):
             a = 2 * math.pi * j / n + twist * t
-            off = (u * math.cos(a) + w * math.sin(a)) * rad * prof[j]
+            off = (u * math.cos(a) + w * math.sin(a)) * rad * prof[j] * (1.0 + lobes[j] * fl)
             verts.append(tuple(c + off))
     # abgerundete Kappe statt nadelfeiner Spitze
     c_end, t_end = centre(1.0), tangent(1.0)
@@ -348,9 +365,12 @@ def build_spumellaria(s: Shape, collection) -> list[bpy.types.Object]:
             outward = s.wall_thickness * R * 1.5
         length = outward + float(rng.uniform(lo, hi)) * R
         base = s.spike_base * R * float(rng.uniform(0.8, 1.2))
-        twist = s.spike_twist * float(rng.uniform(0.0, 1.0)) * (1 if rng.random() < 0.5 else -1)
+        twist = s.spike_twist * float(rng.uniform(0.6, 1.0)) * (1 if rng.random() < 0.5 else -1)
         spike_parts.append(spike_mesh(start, _tilt(d, s.spike_tilt, rng), length, base, s.spike_blades,
-                                      twist, rng, s.spike_bend, s.spike_tip, s.spike_wobble))
+                                      twist, rng, s.spike_bend, s.spike_tip, s.spike_wobble,
+                                      root=outward / length, flare=s.spike_flare,
+                                      flare_length=s.spike_flare_length,
+                                      base_irregularity=s.spike_base_irregularity, wave=s.spike_wave))
 
     # kleine Dornen auf den Gitterknoten
     rng_sp = _rng(s.seed, 4)
@@ -364,7 +384,9 @@ def build_spumellaria(s: Shape, collection) -> list[bpy.types.Object]:
             length = s.wall_thickness * R + s.spinule_length * R * float(rng_sp.uniform(0.5, 1.2))
             spike_parts.append(spike_mesh(start, _tilt(d, s.spike_tilt * 2, rng_sp), length,
                                           s.spike_base * R * 0.35, 0, 0, rng_sp, s.spike_bend,
-                                          0.35, s.spike_wobble, rings=5))
+                                          0.35, s.spike_wobble, rings=6,
+                                          root=s.wall_thickness * R / length, flare=s.spike_flare * 0.6,
+                                          flare_length=0.3, base_irregularity=s.spike_base_irregularity))
 
     objects = [shell]
     if spike_parts:
