@@ -105,14 +105,35 @@ def spherical_voronoi(points: np.ndarray):
     return centers, cells
 
 
+def body_field(seed: int, amount: float, waves: int = 7):
+    """Weiche, grossraeumige Verformung der Kugel (Beulen, Abflachungen).
+
+    Rueckgabe: Funktion dirs (n x 3, Einheitsvektoren) -> Radiusfaktor (n,).
+    Mehrere Kosinuswellen in zufaelligen Richtungen ergeben eine glatte,
+    unregelmaessige Form; Schale und Innenschale nutzen dasselbe Feld.
+    """
+    rng = _rng(seed, 5)
+    axes = rng.normal(size=(waves, 3))
+    axes /= np.linalg.norm(axes, axis=1, keepdims=True)
+    freq = rng.uniform(0.8, 2.2, size=waves)
+    phase = rng.uniform(0, 2 * math.pi, size=waves)
+    amp = rng.normal(size=waves) / math.sqrt(waves) * amount
+
+    def field(dirs: np.ndarray) -> np.ndarray:
+        return 1.0 + (amp * np.cos((dirs @ axes.T) * freq * math.pi / 2 + phase)).sum(axis=1)
+
+    return field
+
+
 def lattice_shell(points_n: int, radius: float, s: Shape, rng: np.random.Generator,
                   elongation: float = 1.0):
     """Baut die Gitterschale als Mesh-Daten (verts, faces) und gibt die Gitterknoten zurueck."""
     sites = sphere_points(points_n, s.irregularity, rng)
     knots, cells = spherical_voronoi(sites)
 
-    # organische Unebenheit: jeder Knoten leicht radial verschoben
-    noise = 1.0 + rng.normal(size=len(knots)) * s.surface_noise
+    # organische Unebenheit: grossraeumige Verformung + jeder Knoten leicht radial verschoben
+    noise = (1.0 + rng.normal(size=len(knots)) * s.surface_noise) * \
+        body_field(s.seed, s.body_irregularity)(knots)
     scale = np.array([1.0, 1.0, elongation])
     knot_pos = knots * (radius * noise)[:, None] * scale
 
@@ -125,7 +146,9 @@ def lattice_shell(points_n: int, radius: float, s: Shape, rng: np.random.Generat
         k = float(rng.uniform(lo, hi))
         k = min(max(k, 0.05), 0.95)
         # Lochrand: zwischen Mitte und Ecken, zurueck auf die Schalenflaeche projiziert
-        hole = centre + k * (corners - centre)
+        kj = k * (1.0 + rng.uniform(-1.0, 1.0, size=len(cell)) * s.hole_jitter)
+        kj = np.clip(kj, 0.05, 0.95)[:, None]
+        hole = centre + kj * (corners - centre)
         r_corner = np.linalg.norm(corners / scale, axis=1)
         dirs = hole / scale
         dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
@@ -145,47 +168,82 @@ def lattice_shell(points_n: int, radius: float, s: Shape, rng: np.random.Generat
 # --------------------------------------------------------------------------- Stacheln
 
 def spike_mesh(start: np.ndarray, direction: np.ndarray, length: float, base_r: float,
-               blades: int, twist_deg: float, rings: int = 10):
-    """Ein spitzer Stachel von ``start`` entlang ``direction``.
+               blades: int, twist_deg: float, rng: np.random.Generator, bend_deg: float = 0.0,
+               tip: float = 0.2, wobble: float = 0.0, rings: int = 12):
+    """Ein Stachel von ``start`` entlang ``direction``, natuerlich unregelmaessig.
 
-    blades = 0 -> runder Querschnitt; sonst sternfoermig mit so vielen Kanten.
+    blades = 0 -> runder Querschnitt; sonst mit so vielen flachen Kanten.
+    bend_deg biegt den Stachel leicht zur Seite, tip ist der Radius der
+    abgerundeten Spitze (Anteil des Basisradius), wobble macht die Dicke ungleichmaessig.
     """
     d = direction / np.linalg.norm(direction)
     helper = np.array([0.0, 0.0, 1.0]) if abs(d[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
     u = np.cross(d, helper)
     u /= np.linalg.norm(u)
     w = np.cross(d, u)
+    a0 = rng.uniform(0, 2 * math.pi)
+    side = u * math.cos(a0) + w * math.sin(a0)       # Richtung der Biegung
+    bend = math.radians(bend_deg) * float(rng.uniform(0.3, 1.0))
 
     if blades and blades >= 2:
         n = blades * 2
-        prof = [(1.0 if j % 2 == 0 else 0.38) for j in range(n)]
+        prof = [(1.0 if j % 2 == 0 else 0.62) for j in range(n)]
     else:
         n = 12
         prof = [1.0] * n
+    # leichte Unregelmaessigkeit im Querschnitt und entlang der Laenge
+    prof = [p * (1.0 + rng.uniform(-0.08, 0.08)) for p in prof]
+    bumps = rng.uniform(-1.0, 1.0, size=4) * wobble
+
+    tip_r = base_r * tip
+
+    def centre(t):
+        return start + d * length * t + side * length * bend * 0.5 * t * t
+
+    def tangent(t):
+        v = d + side * bend * t
+        return v / np.linalg.norm(v)
+
     verts, faces = [], []
     twist = math.radians(twist_deg)
     for r in range(rings):
-        t = r / rings
-        # leicht bauchig an der Basis, dann spitz zulaufend
-        rad = base_r * (1.0 - t) ** 1.15 * (1.0 + 0.25 * max(0.0, 0.15 - t) / 0.15)
-        centre = start + d * length * t
+        t = r / (rings - 1)
+        taper = (1.0 - t) ** 1.25
+        flare = 1.0 + 0.3 * max(0.0, 0.12 - t) / 0.12   # verdickte Basis
+        lumpy = 1.0 + sum(b * math.sin((k + 1) * math.pi * t * 1.7 + k) for k, b in enumerate(bumps))
+        rad = (tip_r + (base_r - tip_r) * taper) * flare * lumpy
+        c = centre(t)
         for j in range(n):
             a = 2 * math.pi * j / n + twist * t
             off = (u * math.cos(a) + w * math.sin(a)) * rad * prof[j]
-            verts.append(tuple(centre + off))
-    tip = len(verts)
-    verts.append(tuple(start + d * length))
-    for r in range(rings - 1):
+            verts.append(tuple(c + off))
+    # abgerundete Kappe statt nadelfeiner Spitze
+    c_end, t_end = centre(1.0), tangent(1.0)
+    cap = len(verts)
+    for j in range(n):
+        a = 2 * math.pi * j / n + twist
+        off = (u * math.cos(a) + w * math.sin(a)) * tip_r * 0.7 * prof[j]
+        verts.append(tuple(c_end + t_end * tip_r * 0.7 + off))
+    apex = len(verts)
+    verts.append(tuple(c_end + t_end * tip_r * 1.1))
+    for r in range(rings):
+        nxt = (r + 1) * n if r < rings - 1 else cap
         for j in range(n):
             a = r * n + j
             b = r * n + (j + 1) % n
-            faces.append((a, b, b + n, a + n))
-    last = (rings - 1) * n
+            faces.append((a, b, nxt + (j + 1) % n, nxt + j))
     for j in range(n):
-        faces.append((last + j, last + (j + 1) % n, tip))
-    # Boden schliessen (liegt in der Schale verborgen)
-    faces.append(tuple(reversed(range(n))))
+        faces.append((cap + j, cap + (j + 1) % n, apex))
+    faces.append(tuple(reversed(range(n))))  # Boden (liegt in der Schale verborgen)
     return verts, faces
+
+
+def _tilt(d: np.ndarray, deg: float, rng: np.random.Generator) -> np.ndarray:
+    """Kippt eine Richtung zufaellig um bis zu ``deg`` Grad (Stacheln nicht exakt radial)."""
+    if deg <= 0:
+        return d
+    v = d + rng.normal(size=3) * math.radians(deg) * 0.6
+    return v / np.linalg.norm(v)
 
 
 ICO_AXES = np.array([
@@ -290,8 +348,9 @@ def build_spumellaria(s: Shape, collection) -> list[bpy.types.Object]:
             outward = s.wall_thickness * R * 1.5
         length = outward + float(rng.uniform(lo, hi)) * R
         base = s.spike_base * R * float(rng.uniform(0.8, 1.2))
-        twist = s.spike_twist * float(rng.uniform(0.5, 1.5)) * (1 if rng.random() < 0.5 else -1)
-        spike_parts.append(spike_mesh(start, d, length, base, s.spike_blades, twist))
+        twist = s.spike_twist * float(rng.uniform(0.0, 1.0)) * (1 if rng.random() < 0.5 else -1)
+        spike_parts.append(spike_mesh(start, _tilt(d, s.spike_tilt, rng), length, base, s.spike_blades,
+                                      twist, rng, s.spike_bend, s.spike_tip, s.spike_wobble))
 
     # kleine Dornen auf den Gitterknoten
     rng_sp = _rng(s.seed, 4)
@@ -303,7 +362,9 @@ def build_spumellaria(s: Shape, collection) -> list[bpy.types.Object]:
             d = p / np.linalg.norm(p)
             start = p - d * s.wall_thickness * R
             length = s.wall_thickness * R + s.spinule_length * R * float(rng_sp.uniform(0.5, 1.2))
-            spike_parts.append(spike_mesh(start, d, length, s.spike_base * R * 0.35, 0, 0, rings=5))
+            spike_parts.append(spike_mesh(start, _tilt(d, s.spike_tilt * 2, rng_sp), length,
+                                          s.spike_base * R * 0.35, 0, 0, rng_sp, s.spike_bend,
+                                          0.35, s.spike_wobble, rings=5))
 
     objects = [shell]
     if spike_parts:

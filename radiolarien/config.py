@@ -26,8 +26,10 @@ class Shape:
     irregularity: float = 0.5         # 0 = gleichmaessiges Gitter, 1 = sehr unregelmaessig
     hole_min: float = 0.55            # kleinste Lochgroesse (Anteil der Zelle)
     hole_max: float = 0.85            # groesste Lochgroesse (Anteil der Zelle)
+    hole_jitter: float = 0.12         # Unregelmaessigkeit der Lochraender (0 = exakt eckig eingerueckt)
     wall_thickness: float = 0.035     # Wandstaerke (x Radius)
-    surface_noise: float = 0.01       # organische Unebenheit der Schale (x Radius)
+    surface_noise: float = 0.01       # feine Unebenheit der Schale (x Radius)
+    body_irregularity: float = 0.07   # grossraeumige Verformung: 0 = ideale Kugel, 0.15 = deutlich beulig
     smooth_levels: int = 2            # Subdivision-Stufe: rundet Loecher und Stege
     inner_shell: bool = False         # zweite, innere Gitterschale
     inner_radius: float = 0.5         # Radius der Innenschale (x Radius)
@@ -37,7 +39,11 @@ class Shape:
     spike_length_max: float = 1.2     # x Radius
     spike_base: float = 0.05          # Stachelradius an der Basis (x Radius)
     spike_blades: int = 3             # 0 = rund, 3 = dreikantig, 4 = vierkantig ...
-    spike_twist: float = 15.0         # Verdrehung entlang des Stachels in Grad
+    spike_twist: float = 4.0          # Verdrehung entlang des Stachels in Grad (hoechstens)
+    spike_bend: float = 10.0          # seitliche Biegung der Stacheln in Grad (hoechstens)
+    spike_tilt: float = 5.0           # Abweichung von der radialen Richtung in Grad
+    spike_tip: float = 0.3            # Radius der abgerundeten Spitze (Anteil des Basisradius, 0 = nadelspitz)
+    spike_wobble: float = 0.08        # ungleichmaessige Dicke entlang des Stachels
     spike_symmetry: str = "random"    # "random" oder "icosahedral" (12 regelmaessige Achsen)
     spinule_prob: float = 0.0         # Anteil der Gitterknoten mit kleinen Dornen
     spinule_length: float = 0.08      # Laenge der kleinen Dornen (x Radius)
@@ -59,14 +65,15 @@ class Look:
 @dataclass
 class Light:
     azimuth: float = 135.0            # Richtung des Hauptlichts in Grad (0 = von rechts, 90 = von oben im Bild)
-    elevation: float = 55.0           # Hoehe ueber dem Untergrund in Grad (90 = senkrecht von vorn)
+    elevation: float = 70.0           # Hoehe ueber dem Untergrund in Grad (90 = senkrecht von vorn)
     softness: float = 4.0             # Winkelgroesse der Lichtquelle in Grad: klein = harter Schatten
     strength: float = 4.0
     fill_strength: float = 0.15       # Fuelllicht von der Gegenseite (0 = aus)
     ambient: float = 0.05             # Umgebungslicht
     background: str = "gray"          # "gray" = sichtbarer Untergrund, "transparent" = nur Schatten mit Alpha
     ground_color: float = 0.10        # Helligkeit des Untergrunds (0..1, sRGB)
-    ground_gap: float = 0.4           # Abstand Tierchen-Untergrund (x Radius): weiter = Schatten versetzter
+    ground_gap: float = 0.25          # Abstand Tierchen-Untergrund (x Radius): weiter = Schatten versetzter
+    frame_shadow: bool = True         # Bildausschnitt so waehlen, dass der Schatten ganz hineinpasst
     margin: float = 0.10              # Rand um das Tierchen (Anteil der Bildbreite je Seite)
 
 

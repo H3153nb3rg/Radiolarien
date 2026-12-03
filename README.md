@@ -49,9 +49,13 @@ Alle Werte stehen mit Kommentar in [`radiolarien/config.py`](radiolarien/config.
 | `shape` | `hole_min`, `hole_max` | Lochgröße als Anteil der Zelle (größer = dünnere Stege) |
 | `shape` | `wall_thickness`, `smooth_levels` | Wandstärke, Rundung von Löchern und Stegen |
 | `shape` | `elongation` | Streckung der Kugel (1 = rund) |
+| `shape` | `body_irregularity` | große, weiche Beulen: 0 = ideale Kugel, 0,15 = deutlich unregelmäßig |
+| `shape` | `hole_jitter` | unregelmäßige Lochränder |
 | `shape` | `inner_shell`, `inner_radius`, `inner_cells` | zweite, innere Gitterschale |
 | `shape` | `spike_count`, `spike_length_min/max`, `spike_base` | Anzahl, Länge und Dicke der Stacheln |
 | `shape` | `spike_blades`, `spike_twist` | 0 = rund, 3 = dreikantig; Verdrehung in Grad |
+| `shape` | `spike_bend`, `spike_tilt` | leichte Biegung und Schräglage der Stacheln in Grad |
+| `shape` | `spike_tip`, `spike_wobble` | abgerundete Spitze (0 = nadelspitz), ungleichmäßige Dicke |
 | `shape` | `spike_symmetry` | `random` oder `icosahedral` (12 regelmäßige Achsen) |
 | `shape` | `spinule_prob`, `spinule_length` | kleine Dornen auf den Gitterknoten |
 | `shape` | `fuse` | Schale und Stacheln per Voxel verschmelzen (organischer, langsamer) |
@@ -61,6 +65,7 @@ Alle Werte stehen mit Kommentar in [`radiolarien/config.py`](radiolarien/config.
 | `light` | `softness`, `strength`, `fill_strength` | Schattenhärte, Helligkeit, Fülllicht |
 | `light` | `background` | `gray` (sichtbarer Untergrund) oder `transparent` (nur Schatten, mit Alpha) |
 | `light` | `ground_color`, `ground_gap`, `margin` | Untergrund-Helligkeit, Abstand (Schattenversatz), Bildrand |
+| `light` | `frame_shadow` | Bildausschnitt so wählen, dass der Schatten ganz im Bild liegt (Standard: an) |
 | `render` | `size_px`, `dpi`, `samples`, `device` | Kantenlänge, dpi-Angabe in der Datei, Qualität, CPU/GPU |
 | `render` | `file_format`, `color_mode`, `view_transform` | TIFF/PNG (16 bit), RGB/BW, `Standard`/`AgX` |
 
