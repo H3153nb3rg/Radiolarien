@@ -1,0 +1,4 @@
+renders/
+__pycache__/
+*.pyc
+*.blend1
