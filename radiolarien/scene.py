@@ -111,7 +111,14 @@ def build_scene(cfg: Config) -> bpy.types.Scene:
     cam_data = bpy.data.cameras.new("Kamera")
     cam_data.type = "ORTHO"
     usable = max(1.0 - 2.0 * li.margin, 0.1)
-    cam_data.ortho_scale = 2.0 * reach / usable
+    frame = reach
+    if li.frame_shadow:
+        # Schatten ganz ins Bild: Versatz des Schattens + seine (gestreckte) Ausdehnung
+        el = math.radians(min(max(li.elevation, 1.0), 90.0))
+        height = (gap - bottom)  # Hoehe der Tierchen-Mitte ueber dem Untergrund
+        offset = height / math.tan(el)
+        frame = max(reach, offset + reach / math.sin(el) * 0.85)
+    cam_data.ortho_scale = 2.0 * frame / usable
     cam_data.clip_start = 0.01
     cam_data.clip_end = 100.0
     cam = bpy.data.objects.new("Kamera", cam_data)
