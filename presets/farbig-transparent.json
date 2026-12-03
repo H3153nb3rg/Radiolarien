@@ -1,0 +1,6 @@
+{
+  "_info": "Nachkoloriert, transparenter Hintergrund mit Schatten (fuer Tafeln und freie Platzierung)",
+  "shape": {"cells": 150, "spike_count": 24, "elongation": 1.15},
+  "look": {"mode": "color", "tint": [0.85, 0.62, 0.3]},
+  "light": {"background": "transparent"}
+}
