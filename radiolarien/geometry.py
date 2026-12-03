@@ -16,6 +16,7 @@ Neue Bauplaene werden in ``TYPES`` registriert und bekommen dieselbe Config.
 
 from __future__ import annotations
 
+import copy
 import math
 
 import bmesh
@@ -125,35 +126,50 @@ def body_field(seed: int, amount: float, waves: int = 7):
     return field
 
 
-def lattice_shell(points_n: int, radius: float, s: Shape, rng: np.random.Generator,
-                  elongation: float = 1.0):
-    """Baut die Gitterschale als Mesh-Daten (verts, faces) und gibt die Gitterknoten zurueck."""
+def sphere_surface(radius: float, s: Shape, elongation: float = 1.0):
+    """Kugelige (verformte) Flaeche: Einheitsrichtungen -> Punkte."""
+    field = body_field(s.seed, s.body_irregularity)
+    scale = np.array([1.0, 1.0, elongation])
+
+    def surface(dirs: np.ndarray) -> np.ndarray:
+        return dirs * (radius * field(dirs))[:, None] * scale
+
+    return surface
+
+
+def lattice_shell(points_n: int, s: Shape, rng: np.random.Generator, surface, keep=None):
+    """Baut eine Gitterschale als Mesh-Daten.
+
+    surface: bildet Einheitsrichtungen (n x 3) auf Punkte der Schale ab; so laesst sich
+             das Kugelgitter auf Glocken, Scheiben usw. uebertragen.
+    keep:    optional, Funktion Zellmittelpunkte (n x 3) -> bool; weggelassene Zellen
+             ergeben Oeffnungen (z. B. die Muendung einer Glocke).
+    Rueckgabe: verts, faces, knot_pos (alle Gitterknoten), used (Indizes der benutzten Knoten).
+    """
     sites = sphere_points(points_n, s.irregularity, rng)
     knots, cells = spherical_voronoi(sites)
 
-    # organische Unebenheit: grossraeumige Verformung + jeder Knoten leicht radial verschoben
-    noise = (1.0 + rng.normal(size=len(knots)) * s.surface_noise) * \
-        body_field(s.seed, s.body_irregularity)(knots)
-    scale = np.array([1.0, 1.0, elongation])
-    knot_pos = knots * (radius * noise)[:, None] * scale
+    # feine Unebenheit: jeder Knoten leicht verschoben
+    noise = 1.0 + rng.normal(size=len(knots)) * s.surface_noise
+    knot_pos = surface(knots) * noise[:, None]
 
+    mask = keep(sites) if keep is not None else np.ones(len(sites), dtype=bool)
     verts = [tuple(p) for p in knot_pos]
     faces = []
+    used = set()
     lo, hi = sorted((s.hole_min, s.hole_max))
-    for cell in cells:
-        corners = knot_pos[cell]
-        centre = corners.mean(axis=0)
+    for site_idx, cell in enumerate(cells):
         k = float(rng.uniform(lo, hi))
-        k = min(max(k, 0.05), 0.95)
-        # Lochrand: zwischen Mitte und Ecken, zurueck auf die Schalenflaeche projiziert
-        kj = k * (1.0 + rng.uniform(-1.0, 1.0, size=len(cell)) * s.hole_jitter)
-        kj = np.clip(kj, 0.05, 0.95)[:, None]
-        hole = centre + kj * (corners - centre)
-        r_corner = np.linalg.norm(corners / scale, axis=1)
-        dirs = hole / scale
-        dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
-        hole = dirs * r_corner[:, None] * scale
-        # Zwischenpunkte auf dem Lochrand machen das Loch nach dem Glaetten runder
+        kj = np.clip(k * (1.0 + rng.uniform(-1.0, 1.0, size=len(cell)) * s.hole_jitter), 0.05, 0.95)
+        if not mask[site_idx]:
+            continue
+        used.update(cell)
+        # Lochrand im Kugelraum einruecken, dann auf die Flaeche abbilden
+        cdirs = knots[cell]
+        centre = cdirs.mean(axis=0)
+        hole = centre + kj[:, None] * (cdirs - centre)
+        hole /= np.linalg.norm(hole, axis=1, keepdims=True)
+        hole = surface(hole) * noise[cell][:, None]
         base = len(verts)
         m = len(cell)
         for j in range(m):
@@ -162,7 +178,7 @@ def lattice_shell(points_n: int, radius: float, s: Shape, rng: np.random.Generat
             a, b = cell[j], cell[(j + 1) % m]
             ha, hb = base + j, base + (j + 1) % m
             faces.append((a, b, hb, ha))
-    return verts, faces, knot_pos
+    return verts, faces, knot_pos, sorted(used)
 
 
 # --------------------------------------------------------------------------- Stacheln
@@ -270,30 +286,33 @@ ICO_AXES = np.array([
 ], dtype=float)
 
 
-def choose_spike_knots(knots: np.ndarray, count: int, symmetry: str, rng: np.random.Generator):
+def choose_spike_knots(knots: np.ndarray, count: int, symmetry: str, rng: np.random.Generator,
+                       candidates=None):
     """Waehlt Gitterknoten fuer die Stacheln, moeglichst gleichmaessig verteilt."""
-    count = int(min(max(count, 0), len(knots)))
+    cand = np.array(candidates if candidates is not None else range(len(knots)), dtype=int)
+    count = int(min(max(count, 0), len(cand)))
     if count == 0:
         return []
-    unit = knots / np.linalg.norm(knots, axis=1, keepdims=True)
+    unit = knots[cand] / np.linalg.norm(knots[cand], axis=1, keepdims=True)
     if symmetry == "icosahedral":
         axes = ICO_AXES / np.linalg.norm(ICO_AXES, axis=1, keepdims=True)
         axes = axes @ _random_rotation(rng).T
         chosen = []
-        for a in axes[:count]:
-            idx = int(np.argmax(unit @ a))
+        for ax in axes[:count]:
+            idx = int(cand[int(np.argmax(unit @ ax))])
             if idx not in chosen:
                 chosen.append(idx)
         return chosen
     # Farthest-Point-Sampling mit etwas Zufall
-    chosen = [int(rng.integers(len(unit)))]
-    dist = 1.0 - unit @ unit[chosen[0]]
+    first = int(rng.integers(len(unit)))
+    chosen = [first]
+    dist = 1.0 - unit @ unit[first]
     while len(chosen) < count:
         score = dist * rng.uniform(0.75, 1.0, size=len(dist))
-        idx = int(np.argmax(score))
-        chosen.append(idx)
-        dist = np.minimum(dist, 1.0 - unit @ unit[idx])
-    return chosen
+        i = int(np.argmax(score))
+        chosen.append(i)
+        dist = np.minimum(dist, 1.0 - unit @ unit[i])
+    return [int(cand[i]) for i in chosen]
 
 
 # --------------------------------------------------------------------------- Blender-Objekte
@@ -303,9 +322,12 @@ def _mesh_object(name: str, verts, faces, collection) -> bpy.types.Object:
     mesh.from_pydata(verts, [], faces)
     mesh.validate(clean_customdata=False)
     mesh.update()
-    # Normalen nach aussen richten
     bm = bmesh.new()
     bm.from_mesh(mesh)
+    loose = [v for v in bm.verts if not v.link_faces]
+    if loose:
+        bmesh.ops.delete(bm, geom=loose, context="VERTS")
+    # Normalen nach aussen richten
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     bm.to_mesh(mesh)
     bm.free()
@@ -325,69 +347,56 @@ def _merge(parts):
     return verts, faces
 
 
-def build_spumellaria(s: Shape, collection) -> list[bpy.types.Object]:
+def _spike(s: Shape, start, d, outward: float, extra: float, base: float, rng, *,
+           blades=None, flare_scale: float = 1.0):
+    """Ein Hauptstachel mit den Einstellungen aus ``s``.
+
+    outward: Laenge, die in der Schale steckt; extra: sichtbare Laenge.
+    """
+    length = outward + extra
+    twist = s.spike_twist * float(rng.uniform(0.6, 1.0)) * (1 if rng.random() < 0.5 else -1)
+    return spike_mesh(np.asarray(start, dtype=float), _tilt(d, s.spike_tilt, rng), length, base,
+                      s.spike_blades if blades is None else blades, twist, rng, s.spike_bend,
+                      s.spike_tip, s.spike_wobble, root=outward / length,
+                      flare=s.spike_flare * flare_scale, flare_length=s.spike_flare_length,
+                      base_irregularity=s.spike_base_irregularity, wave=s.spike_wave)
+
+
+def _spinules(s: Shape, knots, used, taken, normal, collection_parts):
+    """Kleine Dornen auf zufaellig gewaehlten Gitterknoten."""
+    if s.spinule_prob <= 0:
+        return
     R = s.radius
-    shell_parts = []
-    verts, faces, knots = lattice_shell(s.cells, R, s, _rng(s.seed, 1), s.elongation)
-    shell_parts.append((verts, faces))
+    rng = _rng(s.seed, 4)
+    for idx in used:
+        if idx in taken or rng.random() > s.spinule_prob:
+            continue
+        p = knots[idx]
+        d = normal(p)
+        start = p - d * s.wall_thickness * R
+        length = s.wall_thickness * R + s.spinule_length * R * float(rng.uniform(0.5, 1.2))
+        collection_parts.append(spike_mesh(start, _tilt(d, s.spike_tilt * 2, rng), length,
+                                           s.spike_base * R * 0.35, 0, 0, rng, s.spike_bend,
+                                           0.35, s.spike_wobble, rings=6,
+                                           root=s.wall_thickness * R / length,
+                                           flare=s.spike_flare * 0.6, flare_length=0.3,
+                                           base_irregularity=s.spike_base_irregularity))
 
-    inner_knots = None
-    if s.inner_shell:
-        iv, if_, inner_knots = lattice_shell(s.inner_cells, R * s.inner_radius, s, _rng(s.seed, 2),
-                                             s.elongation)
-        shell_parts.append((iv, if_))
 
+def _assemble(s: Shape, shell_parts, spike_parts, collection) -> list[bpy.types.Object]:
+    """Schale(n) mit Wandstaerke + Glaettung, Stacheln, optional verschmolzen."""
+    R = s.radius
     shell = _mesh_object("Schale", *_merge(shell_parts), collection)
     solid = shell.modifiers.new("Wandstaerke", "SOLIDIFY")
     solid.thickness = s.wall_thickness * R
     solid.offset = -1.0
-    solid.use_even_offset = True
+    solid.use_even_offset = False  # "even" erzeugt Ausreisser an spitzen Winkeln
+    solid.use_quality_normals = True
     solid.use_rim = True
     if s.smooth_levels > 0:
         sub = shell.modifiers.new("Glaetten", "SUBSURF")
         sub.levels = s.smooth_levels
         sub.render_levels = s.smooth_levels
-
-    # Stacheln
-    rng = _rng(s.seed, 3)
-    spike_parts = []
-    chosen = choose_spike_knots(knots, s.spike_count, s.spike_symmetry, rng)
-    lo, hi = sorted((s.spike_length_min, s.spike_length_max))
-    for idx in chosen:
-        p = knots[idx]
-        d = p / np.linalg.norm(p)
-        if s.inner_shell:
-            # radialer Stab von der Innenschale bis durch die Aussenschale
-            start = d * R * s.inner_radius * 0.98
-            outward = np.linalg.norm(p) - np.linalg.norm(start)
-        else:
-            start = p - d * s.wall_thickness * R * 1.5
-            outward = s.wall_thickness * R * 1.5
-        length = outward + float(rng.uniform(lo, hi)) * R
-        base = s.spike_base * R * float(rng.uniform(0.8, 1.2))
-        twist = s.spike_twist * float(rng.uniform(0.6, 1.0)) * (1 if rng.random() < 0.5 else -1)
-        spike_parts.append(spike_mesh(start, _tilt(d, s.spike_tilt, rng), length, base, s.spike_blades,
-                                      twist, rng, s.spike_bend, s.spike_tip, s.spike_wobble,
-                                      root=outward / length, flare=s.spike_flare,
-                                      flare_length=s.spike_flare_length,
-                                      base_irregularity=s.spike_base_irregularity, wave=s.spike_wave))
-
-    # kleine Dornen auf den Gitterknoten
-    rng_sp = _rng(s.seed, 4)
-    if s.spinule_prob > 0:
-        taken = set(chosen)
-        for idx, p in enumerate(knots):
-            if idx in taken or rng_sp.random() > s.spinule_prob:
-                continue
-            d = p / np.linalg.norm(p)
-            start = p - d * s.wall_thickness * R
-            length = s.wall_thickness * R + s.spinule_length * R * float(rng_sp.uniform(0.5, 1.2))
-            spike_parts.append(spike_mesh(start, _tilt(d, s.spike_tilt * 2, rng_sp), length,
-                                          s.spike_base * R * 0.35, 0, 0, rng_sp, s.spike_bend,
-                                          0.35, s.spike_wobble, rings=6,
-                                          root=s.wall_thickness * R / length, flare=s.spike_flare * 0.6,
-                                          flare_length=0.3, base_irregularity=s.spike_base_irregularity))
-
     objects = [shell]
     if spike_parts:
         spikes = _mesh_object("Stacheln", *_merge(spike_parts), collection)
@@ -395,10 +404,187 @@ def build_spumellaria(s: Shape, collection) -> list[bpy.types.Object]:
         sub.levels = 1
         sub.render_levels = 1
         objects.append(spikes)
-
     if s.fuse:
         objects = [_fuse(objects, s.fuse_voxel * R, collection)]
     return objects
+
+
+def _radial(p):
+    return p / np.linalg.norm(p)
+
+
+# --------------------------------------------------------------------------- Bauplaene
+
+def build_spumellaria(s: Shape, collection, spike_zone: str = "all") -> list[bpy.types.Object]:
+    """Kugelige Gitterschale (optional mit Innenschale), Stacheln rundum."""
+    R = s.radius
+    verts, faces, knots, used = lattice_shell(s.cells, s, _rng(s.seed, 1),
+                                              sphere_surface(R, s, s.elongation))
+    shell_parts = [(verts, faces)]
+    if s.inner_shell:
+        iv, if_, _, _ = lattice_shell(s.inner_cells, s, _rng(s.seed, 2),
+                                      sphere_surface(R * s.inner_radius, s, s.elongation))
+        shell_parts.append((iv, if_))
+
+    rng = _rng(s.seed, 3)
+    cand = used
+    if spike_zone == "equator":
+        # nur Knoten nahe der Randlinie (bei flachen Scheiben)
+        z = np.abs(knots[used, 2]) / (np.abs(knots[:, 2]).max() + 1e-9)
+        cand = [i for i, zz in zip(used, z) if zz < 0.3] or used
+    chosen = choose_spike_knots(knots, s.spike_count, s.spike_symmetry, rng, cand)
+    lo, hi = sorted((s.spike_length_min, s.spike_length_max))
+    spike_parts = []
+    for idx in chosen:
+        p = knots[idx]
+        d = _radial(p)
+        if spike_zone == "equator":
+            d = _radial(np.array([p[0], p[1], p[2] * 0.2]))  # in der Scheibenebene
+        if s.inner_shell:
+            start = _radial(p) * R * s.inner_radius * 0.98  # radialer Stab ab der Innenschale
+            outward = float(np.linalg.norm(p - start))
+        else:
+            start = p - d * s.wall_thickness * R * 1.5
+            outward = s.wall_thickness * R * 1.5
+        base = s.spike_base * R * float(rng.uniform(0.8, 1.2))
+        spike_parts.append(_spike(s, start, d, outward, float(rng.uniform(lo, hi)) * R, base, rng))
+    _spinules(s, knots, used, set(chosen), _radial, spike_parts)
+    return _assemble(s, shell_parts, spike_parts, collection)
+
+
+def build_discoidea(s: Shape, collection) -> list[bpy.types.Object]:
+    """Flache, linsenfoermige Gitterscheibe mit Stacheln am Rand (Blick auf die Scheibe)."""
+    flat = copy.copy(s)
+    flat.elongation = s.flatness
+    return build_spumellaria(flat, collection, spike_zone="equator")
+
+
+def _bell_profile(s: Shape):
+    """Profil einer Nassellaria-Glocke: s in [0, 1] (0 = Spitze) -> (rho, z).
+
+    Mehrere Segmente (Kopf, Brust, Hinterleib) durch Einschnuerungen getrennt;
+    die Glocke weitet sich zur Muendung bei s = nass_mouth.
+    """
+    R, m = s.radius, s.nass_mouth
+    H = s.nass_height * R
+    seg = max(int(s.nass_segments), 1)
+    rng = _rng(s.seed, 6)
+    bounds = [m * (k + rng.uniform(-0.15, 0.15)) / seg for k in range(1, seg)]
+    widths = [1.0] + [float(rng.uniform(0.75, 1.3)) for _ in range(seg)]
+
+    def rho(t):
+        t = np.asarray(t, dtype=float)
+        x = np.clip(t / m, 0, 1.2)
+        r = R * np.sin(np.minimum(x, 1.0) * math.pi * 0.5) ** s.nass_bell
+        r = r * (1.0 + s.nass_flare * np.clip(x - 0.6, 0, None) ** 2)  # Ausstellen zur Muendung
+        for k, b in enumerate(bounds):
+            r = r * (1.0 - s.nass_constriction * np.exp(-((t - b) / 0.03) ** 2))
+            r = r * np.where(t > b, widths[k + 1], 1.0) ** 0.5
+        return r
+
+    def z(t):
+        return H * (0.5 - np.asarray(t, dtype=float) / m)
+
+    return rho, z
+
+
+def build_nassellaria(s: Shape, collection) -> list[bpy.types.Object]:
+    """Glocken- oder helmfoermige Gitterschale mit offener Muendung, Apikalhorn und Fuessen."""
+    R, m = s.radius, s.nass_mouth
+    rho, zf = _bell_profile(s)
+    # Kugelparameter -> Glocke, flaechentreu, damit die Loecher ueberall aehnlich gross sind
+    T = np.linspace(0.0, 1.0, 4001)
+    r_t, z_t = rho(T), zf(T)
+    dl = np.hypot(np.gradient(r_t, T), np.gradient(z_t, T))
+    area = np.concatenate([[0.0], np.cumsum((r_t[1:] + r_t[:-1]) * 0.5 * (dl[1:] + dl[:-1]) * 0.5 * np.diff(T))])
+    area /= area[-1]
+    field = body_field(s.seed, s.body_irregularity * 0.6)
+
+    def t_of(dirs):
+        u = (1.0 - np.clip(dirs[:, 2], -1, 1)) * 0.5  # Flaechenanteil auf der Kugel ab Nordpol
+        return np.interp(u, area, T)
+
+    def surface(dirs):
+        t = t_of(dirs)
+        phi = np.arctan2(dirs[:, 1], dirs[:, 0])
+        r = rho(t) * field(dirs)
+        return np.stack([r * np.cos(phi), r * np.sin(phi), zf(t)], axis=1)
+
+    verts, faces, knots, used = lattice_shell(s.cells, s, _rng(s.seed, 1), surface,
+                                              keep=lambda sites: t_of(sites) < m)
+    rng = _rng(s.seed, 3)
+    lo, hi = sorted((s.spike_length_min, s.spike_length_max))
+    base = s.spike_base * R
+    spike_parts = []
+    H = s.nass_height * R
+    taken = set()
+
+    # Apikalhorn an der Spitze
+    top = np.array([0.0, 0.0, H * 0.5])
+    up = np.array([0.0, 0.0, 1.0])
+    spike_parts.append(_spike(s, top - up * 0.2 * R, up, 0.2 * R, hi * R, base * 1.3, rng))
+
+    def lateral(p):
+        v = np.array([p[0], p[1], 0.0])
+        n = np.linalg.norm(v)
+        return _radial(v / max(n, 1e-6) + np.array([0, 0, 0.25])) if n > 1e-6 else up
+
+    # Fuesse am Muendungsrand, schraeg nach unten aussen
+    if s.nass_feet > 0:
+        rim = [i for i in used if knots[i, 2] < zf(m) + 0.15 * H]
+        feet = choose_spike_knots(knots, s.nass_feet, "random", rng, rim or used)
+        for idx in feet:
+            p = knots[idx]
+            out = np.array([p[0], p[1], 0.0])
+            d = _radial(_radial(out) * 0.6 + np.array([0, 0, -1.0]))
+            start = p - d * s.wall_thickness * R * 1.5
+            spike_parts.append(_spike(s, start, d, s.wall_thickness * R * 1.5,
+                                      float(rng.uniform(lo, hi)) * R * 1.2, base * 1.2, rng))
+            taken.add(idx)
+
+    # einige seitliche Dornen am Koerper
+    side = [i for i in used if i not in taken]
+    for idx in choose_spike_knots(knots, s.spike_count // 4, "random", rng, side):
+        p = knots[idx]
+        d = lateral(p)
+        start = p - d * s.wall_thickness * R * 1.5
+        spike_parts.append(_spike(s, start, d, s.wall_thickness * R * 1.5,
+                                  float(rng.uniform(lo, hi)) * R * 0.5, base * 0.8, rng))
+        taken.add(idx)
+    _spinules(s, knots, used, taken, lateral, spike_parts)
+    return _assemble(s, [(verts, faces)], spike_parts, collection)
+
+
+def mueller_axes() -> np.ndarray:
+    """20 Stachelrichtungen nach Muellers Gesetz (Acantharia):
+    5 Kreise zu je 4 Stacheln bei 0, +-30 und +-60 Grad Breite, versetzt um 45 Grad."""
+    dirs = []
+    for lat, lon0 in ((0, 0), (30, 45), (-30, 45), (60, 0), (-60, 0)):
+        for k in range(4):
+            la, lo = math.radians(lat), math.radians(lon0 + 90 * k)
+            dirs.append((math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la)))
+    return np.array(dirs)
+
+
+def build_acantharia(s: Shape, collection) -> list[bpy.types.Object]:
+    """Kleine Zentralkapsel mit 20 kraeftigen, vierkantigen Stacheln (Muellers Gesetz)."""
+    R = s.radius
+    core = R * s.acantharia_core
+    verts, faces, knots, used = lattice_shell(max(s.cells // 4, 16), s, _rng(s.seed, 1),
+                                              sphere_surface(core, s))
+    rng = _rng(s.seed, 3)
+    axes = mueller_axes() @ _random_rotation(_rng(s.seed, 7)).T
+    lo, hi = sorted((s.spike_length_min, s.spike_length_max))
+    spike_parts = []
+    for d in axes:
+        jitter = _radial(d + rng.normal(size=3) * 0.03)
+        start = jitter * core * 0.2
+        outward = core * 0.8
+        spike_parts.append(_spike(s, start, jitter, outward, R * (0.6 + float(rng.uniform(lo, hi))),
+                                  s.spike_base * R * 1.4 * float(rng.uniform(0.85, 1.15)), rng,
+                                  blades=s.spike_blades if s.spike_blades else 4))
+    _spinules(s, knots, used, set(), _radial, spike_parts)
+    return _assemble(s, [(verts, faces)], spike_parts, collection)
 
 
 def _fuse(objects, voxel: float, collection) -> bpy.types.Object:
@@ -427,7 +613,16 @@ def _fuse(objects, voxel: float, collection) -> bpy.types.Object:
 
 
 TYPES = {
-    "spumellaria": build_spumellaria,
+    "spumellaria": build_spumellaria,   # kugelige Gitterschale
+    "discoidea": build_discoidea,       # flache Scheibe mit Randstacheln
+    "nassellaria": build_nassellaria,   # Glocke/Helm mit Muendung, Horn und Fuessen
+    "acantharia": build_acantharia,     # 20 Stacheln nach Muellers Gesetz
+}
+
+# Grundausrichtung je Bauplan (Grad um X, Y, Z), damit die Form von oben gut lesbar ist
+BASE_ROTATION = {
+    "nassellaria": (-90.0, 0.0, 0.0),   # Glocke liegt, Spitze zeigt im Bild nach oben
+    "discoidea": (55.0, 0.0, 0.0),      # Scheibe schraeg, damit Dicke und Rand sichtbar sind
 }
 
 

@@ -53,6 +53,7 @@ def _measure(objects):
     """Groesster Abstand von der Bildachse (xy) und tiefster Punkt (z) der fertigen Form."""
     import numpy as np
 
+    bpy.context.view_layer.update()
     depsgraph = bpy.context.evaluated_depsgraph_get()
     reach, bottom = 0.0, 0.0
     for obj in objects:
@@ -62,6 +63,8 @@ def _measure(objects):
         mesh.vertices.foreach_get("co", co)
         ev.to_mesh_clear()
         co = co.reshape(-1, 3)
+        mw = np.array(obj.matrix_world)
+        co = co @ mw[:3, :3].T + mw[:3, 3]
         if len(co):
             reach = max(reach, float(np.sqrt((co[:, :2] ** 2).sum(axis=1)).max()))
             bottom = min(bottom, float(co[:, 2].min()))
@@ -76,8 +79,12 @@ def build_scene(cfg: Config) -> bpy.types.Scene:
     # Tierchen
     objects = geometry.build(s, col)
     mat = radiolarian_material(lk)
+    base = Euler([math.radians(a) for a in geometry.BASE_ROTATION.get(s.type, (0, 0, 0))])
+    extra = Euler([math.radians(a) for a in (list(s.rotation) + [0, 0, 0])[:3]])
+    rot = (extra.to_matrix() @ base.to_matrix()).to_euler()
     for obj in objects:
         obj.data.materials.append(mat)
+        obj.rotation_euler = rot
 
     # tatsaechliche Ausdehnung (mit Stacheln) fuer Kamera und Untergrund
     reach, bottom = _measure(objects)

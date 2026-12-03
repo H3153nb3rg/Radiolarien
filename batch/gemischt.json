@@ -1,0 +1,23 @@
+{
+  "_info": "12 Tierchen aus allen vier Bauplaenen gemischt, transparenter Hintergrund fuer eine Tafel",
+  "preset": "../presets/standard.json",
+  "seeds": {"from": 101, "count": 12},
+  "base": {
+    "light": {"background": "transparent"}
+  },
+  "vary": {
+    "shape.type":             {"choice": ["spumellaria", "discoidea", "nassellaria", "acantharia"]},
+    "shape.cells":            {"range": [100, 240]},
+    "shape.irregularity":     {"range": [0.3, 0.8]},
+    "shape.hole_min":         {"range": [0.45, 0.6]},
+    "shape.hole_max":         {"range": [0.7, 0.88]},
+    "shape.spike_count":      {"range": [8, 28]},
+    "shape.spike_length_max": {"range": [0.6, 1.1]},
+    "shape.spike_blades":     {"choice": [0, 3, 3, 4]},
+    "shape.spinule_prob":     {"choice": [0, 0, 0.3]},
+    "shape.nass_segments":    {"range": [2, 4]},
+    "shape.nass_height":      {"range": [1.6, 2.6]},
+    "shape.flatness":         {"range": [0.2, 0.4]},
+    "shape.rotation":         {"choice": [[0, 0, 0], [15, -10, 30], [-20, 10, 0]]}
+  }
+}

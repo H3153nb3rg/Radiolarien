@@ -1,0 +1,8 @@
+{
+  "_info": "Acantharia: kleine Zentralkapsel mit 20 kraeftigen vierkantigen Stacheln nach Muellers Gesetz",
+  "shape": {
+    "type": "acantharia", "cells": 120, "acantharia_core": 0.3,
+    "spike_length_min": 0.5, "spike_length_max": 0.8, "spike_blades": 4, "spike_base": 0.045,
+    "spike_bend": 8, "spike_twist": 30, "rotation": [20, 15, 0]
+  }
+}

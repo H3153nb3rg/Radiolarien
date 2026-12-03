@@ -1,0 +1,7 @@
+{
+  "_info": "Discoidea: flache Gitterscheibe mit Stacheln am Rand, Blick auf die Scheibe",
+  "shape": {
+    "type": "discoidea", "cells": 220, "flatness": 0.28, "hole_min": 0.45, "hole_max": 0.75,
+    "spike_count": 10, "spike_length_min": 0.4, "spike_length_max": 1.0
+  }
+}

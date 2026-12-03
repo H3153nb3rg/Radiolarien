@@ -2,7 +2,7 @@
 
 Prozedurale Radiolarien (Strahlentierchen), Discoidea, Nassellaria, Acantharia für Blender: Gitterschale mit variablen Löchern und Stacheln, SEM-Look, verstellbares Licht mit Schattenwurf. Export einzelner Tierchen in Druckauflösung und automatische Tafeln im Stil von Haeckels *Kunstformen der Natur*.
 
-![Vier Presets](docs/beispiel-presets.png)
+![Vier Bauplaene: Spumellaria, Discoidea, Nassellaria, Acantharia](docs/beispiel-formen.png)
 
 Getestet mit Blender **4.2 LTS** und **5.3**. Es werden nur Blender-eigene Module gebraucht (bpy, bmesh, numpy).
 
@@ -37,6 +37,19 @@ Ergebnisse landen in `renders/`. Neben jedem Bild liegt eine `.json` mit allen P
 2. **Final rendern:** Dieselben Parameter ohne `--preview` aufrufen. `render.device` steht auf `AUTO`: Das Script sucht OptiX, dann CUDA, und nimmt sonst die CPU. Im Log steht, welches Gerät benutzt wurde.
 3. **Serie und Tafel:** In einer Batch-Datei Seeds und Variationsbereiche festlegen, rendern, dann `plate` aufrufen.
 
+## Formen (Baupläne)
+
+Gewählt mit `shape.type` oder über ein Preset:
+
+| `shape.type` | Form | Preset | eigene Parameter |
+| --- | --- | --- | --- |
+| `spumellaria` | kugelige Gitterschale, Stacheln rundum, optional Innenschale | `standard`, `doppelschale`, `dornig` | `elongation`, `inner_*` |
+| `discoidea` | flache, linsenförmige Gitterscheibe mit Stacheln am Rand, schräg gezeigt | `scheibe` | `flatness` |
+| `nassellaria` | Glocke/Helm aus mehreren Segmenten, offene Mündung, Apikalhorn, Füße | `nassellaria` | `nass_height`, `nass_segments`, `nass_constriction`, `nass_mouth`, `nass_bell`, `nass_flare`, `nass_feet` |
+| `acantharia` | kleine Zentralkapsel mit 20 kräftigen Stacheln nach Müllers Gesetz | `acantharia` | `acantharia_core` |
+
+Alle Formen teilen Lochgitter-, Stachel- und Look-Parameter. `shape.rotation` dreht die Form zusätzlich (Grad um X, Y, Z), z. B. um eine Glocke schräg zu zeigen. Die gemischte Batch-Datei [`batch/gemischt.json`](batch/gemischt.json) zieht die Form zufällig pro Seed.
+
 ## Parameter
 
 Alle Werte stehen mit Kommentar in [`radiolarien/config.py`](radiolarien/config.py). Längen sind relativ zum Schalenradius angegeben.
@@ -70,7 +83,7 @@ Alle Werte stehen mit Kommentar in [`radiolarien/config.py`](radiolarien/config.
 | `render` | `size_px`, `dpi`, `samples`, `device` | Kantenlänge, dpi-Angabe in der Datei, Qualität, CPU/GPU |
 | `render` | `file_format`, `color_mode`, `view_transform` | TIFF/PNG (16 bit), RGB/BW, `Standard`/`AgX` |
 
-Presets in [`presets/`](presets): `standard`, `doppelschale`, `dornig`, `farbig-transparent`.
+Presets in [`presets/`](presets): `standard`, `doppelschale`, `dornig`, `farbig-transparent`, `scheibe`, `nassellaria`, `acantharia`.
 
 ## Batch und Tafeln
 
@@ -114,4 +127,4 @@ blender -b -P radiolarian.py -- plate --input renders/beispiel \
 | `radiolarien/plate.py` | Haeckel-Tafeln |
 | `tests/smoke_test.py` | Schnelltest: `blender -b -P tests/smoke_test.py` |
 
-Weitere Radiolarien-Formen (z. B. glocken- oder helmförmige Nassellaria) kommen als neue Funktion in `geometry.TYPES` dazu und werden mit `shape.type` gewählt.
+Neue Baupläne kommen als Funktion in `geometry.TYPES` dazu. `lattice_shell` überträgt das Lochgitter auf jede Fläche, die sich als Abbildung von Kugelrichtungen schreiben lässt (siehe `build_nassellaria`).
