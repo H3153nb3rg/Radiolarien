@@ -18,8 +18,9 @@ from typing import Any
 
 @dataclass
 class Shape:
-    type: str = "spumellaria"        # Bauplan; weitere Typen siehe geometry.TYPES
+    type: str = "spumellaria"        # Bauplan: spumellaria, discoidea, nassellaria, acantharia
     seed: int = 0
+    rotation: list = field(default_factory=lambda: [0.0, 0.0, 0.0])  # zusaetzliche Drehung (Grad X, Y, Z)
     radius: float = 1.0               # Radius der Aussenschale
     elongation: float = 1.0           # Streckung entlang der Hochachse (1 = Kugel)
     cells: int = 120                  # Anzahl Gitterzellen = Anzahl Loecher
@@ -51,6 +52,18 @@ class Shape:
     spike_symmetry: str = "random"    # "random" oder "icosahedral" (12 regelmaessige Achsen)
     spinule_prob: float = 0.0         # Anteil der Gitterknoten mit kleinen Dornen
     spinule_length: float = 0.08      # Laenge der kleinen Dornen (x Radius)
+    # discoidea (flache Scheibe)
+    flatness: float = 0.3             # Dicke der Scheibe im Verhaeltnis zum Durchmesser
+    # nassellaria (Glocke/Helm)
+    nass_height: float = 2.2          # Hoehe der Glocke (x Radius)
+    nass_segments: int = 3            # Anzahl Segmente (Kopf, Brust, Hinterleib ...)
+    nass_constriction: float = 0.3    # Tiefe der Einschnuerungen zwischen den Segmenten
+    nass_mouth: float = 0.8           # Lage der Muendung (kleiner = weitere Oeffnung)
+    nass_bell: float = 0.8            # Profilform: klein = bauchig, gross = spitz zulaufend
+    nass_flare: float = 0.3           # Ausstellen zur Muendung hin
+    nass_feet: int = 3                # Fuesse am Muendungsrand
+    # acantharia (20 Stacheln)
+    acantharia_core: float = 0.3      # Groesse der Zentralkapsel (x Radius)
     fuse: bool = False                # Schale + Stacheln per Voxel-Remesh verschmelzen (langsam)
     fuse_voxel: float = 0.008         # Voxelgroesse fuer fuse (x Radius)
 

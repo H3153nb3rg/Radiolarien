@@ -1,0 +1,8 @@
+{
+  "_info": "Glocken-/helmfoermige Nassellaria: drei Segmente, offene Muendung, Apikalhorn, drei Fuesse",
+  "shape": {
+    "type": "nassellaria", "cells": 140, "hole_min": 0.5, "hole_max": 0.8,
+    "spike_count": 12, "spike_length_min": 0.4, "spike_length_max": 0.9, "spike_blades": 3,
+    "spinule_prob": 0.25, "spinule_length": 0.06
+  }
+}
